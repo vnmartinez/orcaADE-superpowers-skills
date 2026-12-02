@@ -9,11 +9,11 @@ description: Use when orchestrating a sequential multi-agent task in Orca ADE ac
 
 Coordena o ciclo de desenvolvimento sequencial de uma funcionalidade dentro do **Orca ADE**, operando no mesmo workspace/branch ativo. O fluxo distribui papéis especializados entre três agentes de IA através de abas de terminal criadas via Orca CLI e skills do Superpowers:
 
-1. **Claude Code (Planner):** Elabora spec e plano detalhado com `superpowers:brainstorming` e `superpowers:writing-plans` sob `ponytail` nível `ultra`; **pausa obrigatoriamente** para aprovação do usuário.
-2. **Codex (Executor):** Assume após a aprovação humana, executando as tarefas do plano via `superpowers:executing-plans` sob `ponytail` nível `full`, com TDD estrito e menor diff.
+1. **Claude Code (Planner):** Elabora spec e plano detalhado com `superpowers:brainstorming` e `superpowers:writing-plans` sob `ponytail` nível `ultra`; valida o plano e segue pelo modo do ciclo escolhido pelo usuário (`sozinho`: segue direto; `aprovacao`: pausa para aprovação).
+2. **Codex (Executor):** Assume após a validação do plano (modo `sozinho`: plano validado; modo `aprovacao`: aprovado), executando as tarefas do plano via `superpowers:executing-plans` sob `ponytail` nível `full`, com TDD estrito e menor diff.
 3. **AGY (Reviewer):** Audita a suíte de testes e o git diff seguindo `superpowers:requesting-code-review`, **sem ponytail** (quem audita não julga com o mesmo viés de economia); aprova ou documenta falhas em relatório de review.
 
-Antes de propor a cadeia, rode a Descoberta de Modelos do orca-superpowers-orchestrator (Passo 0) e inclua o modelo de cada salto na proposta enviada ao usuário. Confirme também o ponytail nas fases de planejamento e execução — instalação por agente, níveis, fallback e trava anti-atalho estão em "Ponytail no Planejamento e na Execução" naquela skill.
+Antes de propor a cadeia, rode a Descoberta de Modelos do orca-superpowers-orchestrator (Passo 0) e inclua o modelo de cada salto na proposta enviada ao usuário. Confirme também o ponytail nas fases de planejamento e execução — instalação por agente, níveis, fallback e trava anti-atalho estão em "Ponytail no Planejamento e na Execução" naquela skill. Nessa mesma proposta, pergunte o **modo do ciclo**: *"**seguir sozinho** (após o Planner, o Executor segue direto pela recomendação/plano, sem perguntar) ou **aprovação humana** (pausa para você aprovar o plano)?"* — registre `mode: <sozinho|aprovacao>` e siga o modo escolhido na validação da Etapa 1.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -25,8 +25,8 @@ Antes de propor a cadeia, rode a Descoberta de Modelos do orca-superpowers-orche
 │       │  Produz: docs/superpowers/specs/ e plans/<data>-<feature>.md   │
 │       │          (incluindo a Task Final de chamada do AGY)            │
 │       ▼                                                                │
-│  [PAUSA DE APROVAÇÃO HUMANA] ◄── Claude pergunta ao usuário se aprova  │
-│       ▼ (Somente após "Sim")                                           │
+│  [MODO DO CICLO] ◄── pergunta no início: seguir sozinho ou aprovar    │
+│       ▼ (sozinho: segue direto | aprovacao: após "Sim")               │
 │    Handoff via `orca terminal create`                                  │
 │       ▼                                                                │
 │  [2. Codex: Executor]                                                  │
@@ -108,10 +108,13 @@ REQUISITO INICIAL:
   ```
   ````
 
-* **Gate Obrigatório de Aprovação Humana:**
-  Ao finalizar e commitar a documentação, o Claude **NÃO** abre o Codex imediatamente. Ele apresenta o resumo do plano no terminal e pergunta explicitamente ao usuário:
+* **Validação do Plano (condicional ao modo escolhido no início):**
+  Ao finalizar e commitar a documentação, o Claude confere que plano e spec existem e foram comitados.
+  - **Modo `sozinho`:** com o plano validado, segue direto para o handoff do Codex, sem perguntar.
+  - **Modo `aprovacao`:** apresenta o resumo do plano no terminal e pergunta explicitamente ao usuário:
   > *"O plano foi salvo em `docs/superpowers/plans/<nome>.md`. Posso abrir a aba do Codex no Orca para iniciar a implementação?"*
-* **Comando de Handoff (após o usuário responder "Sim"):**
+  **NUNCA** abre o Codex sem a resposta "Sim" no modo `aprovacao`.
+* **Comando de Handoff (após validação no modo `sozinho`, ou "Sim" no modo `aprovacao`):**
   O Claude abre uma nova aba com a TUI interativa do Codex no mesmo workspace e injeta o prompt (TUI é obrigatória; nunca use `exec`):
 
   ```bash
@@ -128,7 +131,7 @@ REQUISITO INICIAL:
 ### Etapa 2: Codex (Executor)
 * **Responsabilidade:** Implementar o código e testes previstos no plano, sem atalhos.
 * **Superpower obrigatório:** `superpowers:executing-plans`.
-* **Skill requerida:** `ponytail` no nível `full` (`/ponytail full`) — menor diff que cumpre o plano aprovado. Sem a skill instalada no CLI, aplique o princípio na mão e registre isso no fechamento da etapa.
+* **Skill requerida:** `ponytail` no nível `full` (`/ponytail full`) — menor diff que cumpre o plano validado. Sem a skill instalada no CLI, aplique o princípio na mão e registre isso no fechamento da etapa.
 * **Regras de Execução:**
   1. Carregar e ler o plano mais recente em `docs/superpowers/plans/`.
   2. Executar cada tarefa individualmente:
@@ -180,7 +183,7 @@ REQUISITO INICIAL:
 ## Red Flags - Erros Comuns
 
 - **NUNCA** gerar o plano sem a `Task Final` de acionamento do AGY embutida no próprio documento markdown.
-- **NUNCA** abrir o Codex sem aprovação expressa do usuário sobre o plano gerado pelo Claude.
+- **NUNCA** abrir o Codex sem plano validado: no modo `aprovacao`, sem aprovação expressa do usuário; no modo `sozinho`, sem conferir que plano e spec existem e foram comitados.
 - **NUNCA** criar worktrees secundários separados para esse fluxo; a flag `--worktree active` deve ser sempre usada para manter o trabalho no mesmo diretório local.
 - **NUNCA** permitir que o Codex comite código sem os testes automatizados descritos em cada tarefa do plano.
 - **NUNCA** aceitar o ponytail como desculpa para pular teste, validação, segurança ou item do plano: ele encurta a solução, não o acabamento da mudança.

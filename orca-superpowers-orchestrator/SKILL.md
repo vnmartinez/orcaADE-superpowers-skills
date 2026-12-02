@@ -12,7 +12,7 @@ Coordena o ciclo completo de desenvolvimento dentro do **Orca ADE**, operando no
 Diferente do handoff em cadeia simples, o Orquestrador atua estritamente como **hub supervisor e despachante**: ele não escreve código de produção, não redige especificações e não faz code review diretamente. Ele gerencia o fluxo em 3 processos distintos acionados via **Orca CLI**:
 
 1. **Processo 1: Planejador (Planner):** Executa `superpowers:brainstorming` e `superpowers:writing-plans` sob `ponytail` nível `ultra`, para gerar a spec técnica e o plano com checkboxes no menor escopo que resolve o requisito.
-2. **Processo 2: Executor (Executor):** Assume após o gate de aprovação humana, executando o plano via `superpowers:executing-plans` sob `ponytail` nível `full`, com TDD estrito, menor diff e commits atômicos.
+2. **Processo 2: Executor (Executor):** Assume após o Passo 2 (segue direto no modo `sozinho`, ou após aprovação no modo `aprovacao`), executando o plano via `superpowers:executing-plans` sob `ponytail` nível `full`, com TDD estrito, menor diff e commits atômicos.
 3. **Processo 3: Revisor (Reviewer):** Audita a suíte de testes e o `git diff` via `superpowers:requesting-code-review` e `superpowers:verification-before-completion`.
 
 ```
@@ -30,7 +30,7 @@ Diferente do handoff em cadeia simples, o Orquestrador atua estritamente como **
 │       │ Produz: docs/superpowers/specs/ & plans/       │               │
 │       └──────────────────────┬─────────────────────────┘               │
 │                              ▼                                         │
-│    2. GATE DE APROVAÇÃO: Orquestrador valida plano com usuário         │
+│    2. Modo: segue sozinho (valida plano) OU pede aprovação do usuário  │
 │                              │                                         │
 │    3. orca terminal create   ▼                                         │
 │       ┌────────────────────────────────────────────────┐               │
@@ -100,7 +100,7 @@ Sugestão de pareamento agente↔modelo por papel — **não é regra nem lista 
 | Fase | Nível | Motivo |
 |---|---|---|
 | Planner (Passo 1) | `ultra` | Além das regras, questiona o requisito antes de especificar: corta escopo caro onde a alavanca é maior (spec e plano) |
-| Executor (Passo 3) | `full` | Menor diff que cumpre o plano já aprovado, sem rediscutir o que passou pelo gate humano |
+| Executor (Passo 3) | `full` | Menor diff que cumpre o plano validado no Passo 2, sem rediscutir o que já foi decidido |
 
 Instalação no CLI de cada papel (os 4 agentes suportados têm adapter oficial):
 
@@ -155,6 +155,14 @@ Regras:
 - Se o modelo listado for fraco para o papel (ex.: `haiku`, ou modelo free do OpenCode em Planner/Reviewer/Executor), avise **uma vez** e sugira troca; a decisão é do usuário e vale sem insistir.
 - Sem a descoberta rodada e sem o usuário responder, não avance ao Passo 1 — mas aceite qualquer resposta: ele pode aceitar o default, trocar, indicar agente/modelo fora da lista, ou recusar a sugestão.
 - Na mesma pergunta, confirme o **ponytail** nas fases de planejamento e execução (Planner `ultra`, Executor `full` — ver "Ponytail no Planejamento e na Execução"). Não instalado, ou recusado pelo usuário: siga com o fallback declarado no prompt e não bloqueie o ciclo.
+
+#### Modo do ciclo (pergunta única antes do Passo 1)
+
+Na mesma ocasião, pergunte também o modo do ciclo:
+
+> *"Modo do ciclo: **seguir sozinho** (após o Planner, o Executor segue direto pela recomendação/plano, sem perguntar) ou **aprovação humana** (pausa no Passo 2 para você aprovar o plano)?"*
+
+Registre `mode: <sozinho|aprovacao>` e siga o modo escolhido em todo o ciclo (Passo 2).
 
 > **Sugestão Padrão Recomendada:**
 > - **Orquestrador:** Claude Code `claude --dangerously-skip-permissions --model sonnet`
@@ -222,22 +230,23 @@ O Orquestrador aguarda a notificação do Planner chegar ao seu terminal (a mens
 
 ---
 
-### Passo 2: Gate Obrigatório de Aprovação Humana
+### Passo 2: Validação do Plano (condicional ao modo escolhido no Passo 0)
 
 Assim que o plano é gerado:
-1. O Orquestrador localiza o plano mais recente em `docs/superpowers/plans/`.
-2. Apresenta ao usuário:
+1. O Orquestrador localiza o plano mais recente em `docs/superpowers/plans/` e confere que existe e foi comitado (sem plano válido = falha do Planner → avisar o usuário com a trilha, nunca seguir sem plano).
+2. **Modo `sozinho`:** com o plano validado, registrar `mode: sozinho` e **disparar o Executor imediatamente** (Passo 3), seguindo a recomendação/plano do Planner. Nenhuma pergunta ao usuário.
+3. **Modo `aprovacao`:** apresenta ao usuário:
    - Resumo da arquitetura proposta.
    - Lista resumida de tarefas e arquivos impactados.
-3. **Pausa obrigatória**: O Orquestrador pergunta explicitamente ao usuário:
+   - **Pausa obrigatória**: pergunta explicitamente:
    > *"O plano foi elaborado em `docs/superpowers/plans/<nome>.md`. Deseja aprovar o início da implementação pelo Executor (`<EXECUTOR_CLI>`)?"*
-4. **NUNCA** dispare o Executor antes da confirmação afirmativa do usuário ("Sim", "Aprovado", etc.).
+   **NUNCA** dispare o Executor antes da confirmação afirmativa do usuário ("Sim", "Aprovado", etc.).
 
 ---
 
 ### Passo 3: Disparo do Processo de Implementação (Executor)
 
-Após aprovação humana, o Orquestrador abre uma nova aba para o Executor:
+Com o Passo 2 concluído (modo `sozinho`: plano validado; modo `aprovacao`: aprovado), o Orquestrador abre uma nova aba para o Executor:
 
 ```bash
 # TUI obrigatória: --focus + agente interativo; sem tui-idle satisfied não há Passo 3
@@ -341,7 +350,7 @@ orca terminal wait --terminal <handle> --for exit --timeout-ms 300000 --json
 ## Red Flags - Erros Críticos
 
 - **NUNCA execute código ou testes no agente Orquestrador:** o orquestrador apenas despacha os processos dedicados via Orca CLI.
-- **NUNCA dispare o Executor sem aprovação humana expressa do plano gerado pelo Planner.**
+- **NUNCA dispare o Executor sem o Passo 2 concluído:** no modo `aprovacao`, sem aprovação humana expressa do plano; no modo `sozinho`, sem plano validado (arquivo existe e foi comitado).
 - **NUNCA permita que o Executor pule a marcação das checkboxes no plano:** o Orquestrador depende do plano para validar a conclusão antes de chamar o Reviewer.
 - **NUNCA considere o Review concluído sem a execução dos comandos reais de teste do projeto.**
 - **NUNCA crie novos worktrees separados para cada agente:** todos os agentes devem operar no mesmo worktree ativo (`--worktree active`).

@@ -7,10 +7,10 @@ description: Use when orchestrating an end-to-end development cycle in Orca ADE 
 
 ## Overview
 
-Coordena o ciclo completo de desenvolvimento dentro do **Orca ADE** no mesmo worktree ativo (`--worktree active`), mantendo o mesmo fluxo auditável do `orca-superpowers-orchestrator` (**Planner → Gate humano do plano → Executor → Reviewer → Consolidação**), mas com **seleção automática, determinística e agent-agnostic** de agente e modelo baseada nos agentes instalados e nas cotas reais do sistema.
+Coordena o ciclo completo de desenvolvimento dentro do **Orca ADE** no mesmo worktree ativo (`--worktree active`), mantendo o mesmo fluxo auditável do `orca-superpowers-orchestrator` (**Planner → Executor → Reviewer → Consolidação**), mas com **seleção automática, determinística e agent-agnostic** de agente e modelo baseada nos agentes instalados e nas cotas reais do sistema.
 
 - O orquestrador **nunca pergunta ao usuário qual agente ou modelo** executa Planner, Executor ou Reviewer.
-- O **único gate humano** no fluxo padrão é a aprovação do plano gerado pelo Planner (Passo 2).
+- **Única pergunta do fluxo (Passo 0): o modo do ciclo** — **seguir sozinho** (o Executor segue direto pela recomendação/plano do Planner, sem perguntar) ou **aprovação humana** (pausa no Passo 2 para aprovar o plano).
 - Toda abertura de agente usa **TUI interativa obrigatória** via `orca agent launch ... --surface terminal --focus --json`, sem modo não-interativo (`-p`, `exec`, `run`).
 
 ```text
@@ -30,7 +30,7 @@ Coordena o ciclo completo de desenvolvimento dentro do **Orca ADE** no mesmo wor
 │       │ Envia: ETAPA planner CONCLUÍDA                │               │
 │       └──────────────────────┬─────────────────────────┘               │
 │                              ▼                                         │
-│    2. GATE HUMANO ÚNICO: Orquestrador valida plano com usuário         │
+│    2. Modo: segue sozinho (valida plano) OU pede aprovação do usuário  │
 │                              │                                         │
 │    3. Revalida cotas + launch▼                                         │
 │       ┌────────────────────────────────────────────────┐               │
@@ -197,7 +197,7 @@ Fixtures, saídas do script, logs e trilha de auditoria **nunca** imprimem nem g
   - `preset`: `"economy" | "balanced" | "performance" | "custom"` (padrão: `"balanced"`)
   - `criticalThreshold`: `0..100` (padrão: `80`)
   - `allowOpusOnDeep`: `true | false` (padrão: `true`)
-  - `onBothCritical`: `"run-cheapest" | "ask" | "block"` (padrão na skill auto: `"run-cheapest"`, mantendo o gate do plano como única pergunta no fluxo padrão)
+  - `onBothCritical`: `"run-cheapest" | "ask" | "block"` (padrão na skill auto: `"run-cheapest"`, mantendo o modo do ciclo como única pergunta do fluxo)
   - `profileWeights`: lista opcional `[{ when, effortClass }]` sobrescrevendo a derivação default do `TaskProfile` (padrão: as regras da seção "Perfil da Tarefa")
   - `costOrder`: ordem de custo crescente dos papéis do preset — define quem é o candidato mais barato e a escada de escalação do probe
 
@@ -645,7 +645,10 @@ Para cada etapa `(kind, effortClass)`:
 3. **Extrair o `TaskProfile`** do requisito (tabela "Perfil da Tarefa") e derivar o `effortClass` pelas regras 1–3 (ou `profileWeights` do preset). O perfil vai na trilha de auditoria.
    - **Régua das 6 dimensões SWEBOK** (claro e não ambíguo, completo, consistente, verificável, rastreável, necessário e factível): se a issue do trabalho ainda não passou pela auditoria, delegar à skill `orca-superpowers-avaliacao` — mesma régua, um lugar só. Issue com lacuna = **não despachar o Planner**; a correção é apresentada e aprovada pelo usuário primeiro.
 4. Resolver Planner, Executor e Reviewer pelo preset ativo (`balanced` por padrão), filtrando contra `INSTALLED_AGENTS` e ordenando os candidatos que casaram por `costOrder`: **o inicial é sempre o mais barato compatível com o perfil**; caro só entra por escalação (passo 5) ou por regra/gate explícito.
-5. **Sem perguntar agente ou modelo ao usuário**, exibir resumo compacto do perfil (`decision/verification/risk/ambiguity/blast`) + `effortClass` + a alocação por etapa e iniciar imediatamente o Passo 1.
+5. **Perguntar o modo do ciclo** (única pergunta do fluxo):
+   > *"Modo do ciclo: **seguir sozinho** (após o Planner, o Executor segue direto pela recomendação/plano, sem perguntar) ou **aprovação humana** (pausa no Passo 2 para você aprovar o plano)?"*
+   Registrar `mode: <sozinho|aprovacao>` na Trilha de Auditoria; o modo vale para todo o ciclo.
+6. **Sem perguntar agente ou modelo ao usuário**, exibir resumo compacto do perfil (`decision/verification/risk/ambiguity/blast`) + `effortClass` + a alocação por etapa e iniciar imediatamente o Passo 1.
 
 ### Passo 1: Disparo do Planejamento (Planner)
 
@@ -688,20 +691,22 @@ Aguardar `ETAPA planner CONCLUÍDA` no terminal do orquestrador (se passar de 10
 3. `probe: FAIL` → reexecutar `get-quotas.sh`, escolher o **próximo candidato em `costOrder`** compatível com a etapa (preservando `readOnly: true` no Reviewer), reabrir a TUI e reenviar o mesmo prompt **mais uma linha**: `A etapa anterior falhou no probe: <evidencia>. Corrija antes de reenviar o veredito.` Registrar `escalation:<de→para>` na trilha.
 4. Segundo `FAIL` na mesma etapa → **parar e avisar o usuário** com a trilha completa (nunca loop).
 
-### Passo 2: Gate Obrigatório de Aprovação Humana (Única pergunta do fluxo normal)
+### Passo 2: Validação do Plano (condicional ao modo escolhido no Passo 0)
 
 Assim que o Planner concluir:
-1. Localizar o plano mais recente em `docs/superpowers/plans/`.
-2. Apresentar ao usuário:
+1. Localizar o plano mais recente em `docs/superpowers/plans/` e a spec em `docs/superpowers/specs/`.
+2. Confrontar o `probe` do Planner com o filesystem: os arquivos existem e foram comitados? Sem plano/spec válidos = `probe: FAIL` → aplicar a malha de escalação por probe (uma reexecução; segundo FAIL → parar e avisar o usuário).
+3. **Modo `sozinho`:** com a validação OK, registrar na Trilha de Auditoria e **despachar o Executor imediatamente** (Passo 3), seguindo a recomendação/plano do Planner. Nenhuma pergunta ao usuário.
+4. **Modo `aprovacao`:** apresentar ao usuário:
    - Resumo da arquitetura proposta e lista resumida de tarefas/arquivos impactados.
    - Bloco compacto da **Trilha de Auditoria** do Planner + alocação prevista para Executor e Reviewer.
-3. Perguntar explicitamente:
+   - Perguntar explicitamente:
    > *"O plano foi elaborado em `docs/superpowers/plans/<nome>.md`. Deseja aprovar o início da implementação pelo Executor (`<EXECUTOR_AGENT>` / `<EXECUTOR_MODEL>`)?"*
-4. **NUNCA** despachar o Executor sem confirmação afirmativa do usuário.
+   **NUNCA** despachar o Executor sem confirmação afirmativa do usuário.
 
 ### Passo 3: Disparo da Implementação (Executor)
 
-1. Reexecutar `bash <caminho-da-skill>/scripts/get-quotas.sh` para atualizar cotas pós-gate e recalcular o Executor se necessário.
+1. Reexecutar `bash <caminho-da-skill>/scripts/get-quotas.sh` para atualizar cotas após o Passo 2 e recalcular o Executor se necessário.
 2. Abrir o Executor em TUI interativa obrigatória (`orca agent launch ... --surface terminal --focus --json`, `wait --for tui-idle`, `orca terminal send`).
 
 #### Template de Prompt do Executor:
@@ -761,10 +766,10 @@ Após receber `ETAPA reviewer CONCLUÍDA`:
 
 ## Trilha de Auditoria
 
-Toda decisão de roteamento (Passos 0, 3 e 4), cada malha de escalação e o relatório do Reviewer (`## Trilha de Auditoria de Roteamento`) devem registrar, **sem PII e sem tokens**:
+Toda decisão de roteamento (Passos 0, 2, 3 e 4), cada malha de escalação e o relatório do Reviewer (`## Trilha de Auditoria de Roteamento`) devem registrar, **sem PII e sem tokens**:
 
 ```text
-preset: balanced | kind: <kind> | effortClass: <light|standard|deep> | source: <orca|direct-curl>
+mode: <sozinho|aprovacao> | preset: balanced | kind: <kind> | effortClass: <light|standard|deep> | source: <orca|direct-curl>
 profile: decision:<decidir|detalhar> verification:<automated|manual|none> risk:<alto|baixo> ambiguity:<aberta|fechada> blast:<1-2|localizado|transversal>
 installed: <lista de agent ids retornados por orca agent installed>
 quotas: claude(5h=5%, 7d=66%), codex(5h=0%, 7d=74%), antigravity(5h=12%, 7d=6%)
@@ -806,7 +811,7 @@ orca terminal read --terminal <handle> --limit 50 --json
 - **NUNCA pule o perfil da tarefa:** sem o `TaskProfile` extraído no Passo 0, não há como justificar barato vs. caro — classifique primeiro, roteie depois.
 - **NUNCA aceite `probe: PASS` sem confrontar a evidência** (arquivo existe, checklist completa, saída de teste real); evidência que não resiste à checagem equivale a `FAIL`.
 - **NUNCA reexeute uma etapa mais de uma vez por `probe: FAIL`:** segundo FAIL consecutivo interrompe o ciclo e avisa o usuário com a trilha.
-- **NUNCA dispare o Executor sem aprovação humana do plano no Passo 2.**
+- **NUNCA dispare o Executor sem plano validado no Passo 2:** no modo `aprovacao`, sem confirmação afirmativa do usuário; no modo `sozinho`, sem confrontar spec/plano com o filesystem.
 - **NUNCA passe `--effort` sem `--model`:** no `orca agent launch`, `--effort` exige `--model`; quando `"model": null`, omita ambos.
 - **NUNCA use modo não-interativo (`-p`, `--print`, `exec`, `run`):** se `tui-idle` falhar em duas tentativas, interrompa e avise o usuário.
 - **NUNCA trate `status: unavailable` ou agente sem cota como crítico:** apenas provedores com `status: ok` e `worst_pct >= criticalThreshold` disparam fallback.
