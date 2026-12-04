@@ -259,13 +259,14 @@ test_manifest_skills_match_repo_root() {
   parsed="$(parse_manifest_awk 2>/dev/null || true)"
   skills="$(printf '%s\n' "$parsed" | awk -F'|' '$1=="SKILL" { print $2 }')"
   count="$(printf '%s\n' "$skills" | awk 'NF { c++ } END { print c+0 }')"
-  assert_eq "manifest_skill_count" "4" "$count"
+  assert_eq "manifest_skill_count" "5" "$count"
 
   for s in \
     orca-superpowers-orchestrator \
     orca-superpowers-orchestration-auto \
     orca-superpowers-review-loop \
-    orca-superpowers-merge
+    orca-superpowers-merge \
+    orca-superpowers-avaliacao
   do
     assert_contains "manifest_has_skill_$s" "$s" "$skills"
     assert_exists "repo_skill_md_$s" "$REPO_ROOT/$s/SKILL.md"
@@ -468,7 +469,7 @@ test_installer_idempotent_second_run() {
   out="$(HOME="$tmp" bash "$INSTALLER_SH" --agents-file "$MINIMAL_AGENTS_FIXTURE" 2>&1)"
   status=$?
   assert_eq "idempotent_exit" "0" "$status"
-  assert_contains "idempotent_summary" "SUMMARY|installed=0|updated=0|linked=0|copied=0|kept=12|skipped=0|backed_up=0|removed=0" "$out"
+  assert_contains "idempotent_summary" "SUMMARY|installed=0|updated=0|linked=0|copied=0|kept=15|skipped=0|backed_up=0|removed=0" "$out"
 }
 
 test_installer_universal_and_skill_filter() {
@@ -514,7 +515,7 @@ test_installer_copy_mode_idempotent() {
   out="$(HOME="$tmp" bash "$INSTALLER_SH" --copy --agents-file "$MINIMAL_AGENTS_FIXTURE" 2>&1)"
   status=$?
   assert_eq "copy_mode_second_exit" "0" "$status"
-  assert_contains "copy_mode_second_kept_12" "kept=12|" "$out"
+  assert_contains "copy_mode_second_kept_15" "kept=15|" "$out"
   assert_contains "copy_mode_second_copied_0" "|copied=0|" "$out"
 }
 
