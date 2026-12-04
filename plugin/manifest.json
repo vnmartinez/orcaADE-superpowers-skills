@@ -15,7 +15,8 @@
     "orca-superpowers-orchestrator",
     "orca-superpowers-orchestration-auto",
     "orca-superpowers-review-loop",
-    "orca-superpowers-merge"
+    "orca-superpowers-merge",
+    "orca-superpowers-avaliacao"
   ],
   "agentPaths": {
     "claude": { "global": ".claude/skills", "local": ".claude/skills" },

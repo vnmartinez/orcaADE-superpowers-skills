@@ -30,7 +30,7 @@ O instalador segue uma precedência dinâmica (sem lista fixa):
 3. `orca agent installed --worktree active --json` (descoberta automática dos CLIs instalados no host).
 4. **Fallback sem Orca:** detecta diretórios de agentes já presentes em `$HOME` (ou no projeto em `--local`) e sempre garante a cópia canônica em `.agents/skills`.
 
-As 4 pastas de skills na raiz do repositório continuam sendo a fonte única de verdade (`orca-superpowers-orchestrator`, `orca-superpowers-orchestration-auto`, `orca-superpowers-review-loop`, `orca-superpowers-merge`).
+As 6 pastas de skills na raiz do repositório continuam sendo a fonte única de verdade (`orca-superpowers-orchestrator`, `orca-superpowers-orchestration-auto`, `orca-superpowers-review-loop`, `orca-superpowers-merge`, `orca-superpowers-handoff`, `orca-superpowers-avaliacao`). O `manifest.json` declara 5 delas; a `handoff` continua instalada à parte por cópia manual.
 
 ## Destinos por agente (layout Orca)
 
