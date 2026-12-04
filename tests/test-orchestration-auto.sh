@@ -445,6 +445,40 @@ test_skill_presets_integrity() {
   fi
 }
 
+test_skill_opencode_economy_policy() {
+  if [ ! -f "$SKILL_MD" ]; then
+    printf 'FAIL: test_skill_opencode_economy_policy (missing: %s)\n' "$SKILL_MD" >&2
+    FAIL=$((FAIL + 1))
+    return
+  fi
+  local doc skill_file
+  doc="$(cat "$SKILL_MD")"
+
+  assert_contains "opencode_policy_rule" "sempre na faixa econômica" "$doc"
+  assert_contains "opencode_policy_audit" "policy:opencode-economy" "$doc"
+  assert_contains "opencode_policy_tier_a_id" "opencode-go/deepseek-v4.1-flash" "$doc"
+  assert_contains "opencode_policy_free_id" "opencode/deepseek-v4.1-flash-free" "$doc"
+  assert_contains "opencode_policy_economy_role" '"name": "eco-oc-go"' "$doc"
+  assert_contains "opencode_policy_balanced_role" '"name": "oc-go"' "$doc"
+  assert_not_contains "opencode_policy_no_tier_c_kimi" '"model": "opencode-go/kimi-k3"' "$doc"
+  assert_not_contains "opencode_policy_no_tier_c_grok" '"model": "opencode-go/grok-4.7"' "$doc"
+  assert_not_contains "opencode_policy_no_tier_c_argon" '"model": "opencode-go/gemini-4-argon"' "$doc"
+
+  for skill_file in \
+    "$REPO_ROOT/orca-superpowers-orchestrator/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-handoff/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-review-loop/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-merge/SKILL.md"; do
+    if [ -f "$skill_file" ] && grep -F -q "sempre faixa econômica" "$skill_file"; then
+      printf 'PASS: opencode_policy_%s\n' "$(basename "$(dirname "$skill_file")")"
+      PASS=$((PASS + 1))
+    else
+      printf 'FAIL: opencode_policy_%s\n' "$(basename "$(dirname "$skill_file")")" >&2
+      FAIL=$((FAIL + 1))
+    fi
+  done
+}
+
 test_script_exists_and_bash_syntax
 test_no_forbidden_runtimes_in_script
 test_installed_agents_extracted
@@ -457,6 +491,7 @@ test_skill_frontmatter
 test_skill_required_sections_and_contract
 test_skill_no_forbidden_tools_paths_or_pii
 test_skill_presets_integrity
+test_skill_opencode_economy_policy
 
 test_skill_readme() {
   if [ ! -f "$SKILL_README" ]; then

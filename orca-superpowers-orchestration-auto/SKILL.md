@@ -94,11 +94,19 @@ Regras rígidas de portabilidade:
   - `claude-sonnet-5-5-low`, `claude-sonnet-5-5-medium`, `claude-sonnet-5-5-high`
   - `gpt-oss-120b-medium`
 - **Claude (`claude`):** modelos/aliases configurados (`claude-sonnet-5-5`, `claude-opus-5-5`, `haiku`, ou `null` para default).
-- **OpenCode (`opencode`, `opencode2`):** `opencode models` lista os modelos disponíveis:
-  - **OpenCode Go** (`opencode-go/`): Kimi K3, K3.1 Pro, Gemini 4 Argon, Qwen3.8 Max/Flash, Qwen3.7 Plus, Qwen4 Max, Grok 4.7, GLM-5.3/5.3-Flash/5.4, Step 5, MiniMax M3/M3.1 Flash/M4, DeepSeek V4 Pro/V4.1 Flash, Hy3/Hy4/Hy4 Flash/Hy4 Preview, GPT-5.6 Luna/GPT-6 Luna, MiMo-V2.6-Pro/MiMo-V2.6-Flash, Claude Haiku 5.5, LongCat-2.5, Muse Spark 1.2/1.3 Contributor, Beam Contributor, Iceman Contributor Free
-  - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
-  - Quando usar modelo específico, passe via `--model opencode-go/<modelo>` ou `--model opencode/<modelo>`; caso contrário, use `"model": null` (default do agente).
-  - **Os IDs de modelo vêm de `opencode models`** — use o ID exato retornado pelo CLI (ex.: `opencode-go/kimi-k3`), não o nome de exibição.
+- **OpenCode (`opencode`, `opencode2`):** `opencode models` lista os modelos disponíveis. `opencode` e `opencode2` são o mesmo agente: use o id que `orca agent installed` retornar. **OpenCode e OpenCode Go rodam sempre na faixa econômica (Free ou A).** Faixas B e C nunca são primeira escolha: B só após `probe: FAIL` da faixa A, C só por pedido explícito do usuário por um modelo específico.
+
+  Classificação pela tabela oficial do OpenCode Go (plano Go $10/mês; a cota é mensal em dólar por modelo; 5h = 20%, semana = 50%, mês = 100%; consultada em 2026-12-04 — confira `opencode models` antes de usar):
+
+  | Faixa | Modelos (`opencode-go/<id>`, salvo indicado) | Cota mensal / req. 5h | Uso |
+  |---|---|---|---|
+  | Free | `opencode/deepseek-v4.1-flash-free`, `opencode/mimo-v2.6-flash-free`, `opencode/hy4-flash-free`, `opencode/iceman-free` | $0 / limite diário | scout, docs e pesquisa leve |
+  | A — econômico | `deepseek-v4.1-flash`, `hy4-flash`, `mimo-v2.6-flash`, `longcat-2.5`, `glm-5.3-flash`, `qwen3.8-flash` (e `muse-spark-1.2/1.3-contributor`, regiões limitadas) | $30–$100 / 5,4k–60,7k | primeira escolha em qualquer papel |
+  | B — padrão | `minimax-m3.1-flash`, `minimax-m3`, `hy3`, `hy4`, `qwen3.7-plus`, `mimo-v2.6-pro`, `glm-5.3`, `gpt-6-luna`, `claude-haiku-5-5` | $15–$200 / 2,6k–4,3k | só após `probe: FAIL` da faixa A |
+  | C — caro | `kimi-k3`, `gemini-4-argon`, `qwen3.8-max`, `grok-4.7`, `step-5`, `qwen4-max`, `kimi-k3.1-pro`, `deepseek-v4-pro`, `hy4-preview`, `gpt-5.6-luna` | $15–$30 / 98–2k | proibido como primeira escolha; só por pedido explícito |
+
+  - Modelo específico: `--model opencode-go/<id>` ou `--model opencode/<id>`; sem modelo, use `"model": null` (default do agente).
+  - **Os IDs vêm de `opencode models`** — use o ID exato retornado pelo CLI (ex.: `opencode-go/deepseek-v4.1-flash`), não o nome de exibição.
 - **Codex (`codex`), Copilot (`copilot`) e demais agentes sem listagem unificada:** usar `"model": null` e `"effort": null` (default do próprio agente, omitindo `--model` e `--effort`).
 
 ---
@@ -239,6 +247,8 @@ Mapeamento por etapa:
 
 Para cada etapa `(kind, effortClass)`:
 
+**Política OpenCode (antes do passo 1):** se o agente do papel for `opencode` ou `opencode2`, o modelo é sempre da faixa A ou Free. Papel que aponte para modelo da faixa B/C é corrigido para `opencode-go/deepseek-v4.1-flash` (Planner/Executor) ou `opencode/deepseek-v4.1-flash-free` (scout/leitura leve), e a trilha registra `policy:opencode-economy`. Um pedido explícito do usuário por modelo específico sobrepõe a política e é registrado na trilha.
+
 1. **Avaliação de regras filtrada por `INSTALLED_AGENTS`, ordenada por custo:**
    - Ignorar regra com `enabled == false`.
    - `kinds` deve ser vazio ou conter `kind`; `efforts` deve ser vazio ou conter `effortClass`.
@@ -273,7 +283,7 @@ Para cada etapa `(kind, effortClass)`:
 {
   "economy": {
     "description": "Prioriza modelos economicos do Antigravity e default do Codex; evita Opus",
-    "costOrder": ["eco-scout", "eco-codex-ro", "eco-builder", "eco-planner", "eco-ag-builder", "eco-reviewer"],
+    "costOrder": ["eco-oc-free", "eco-oc-go-ro", "eco-oc-go", "eco-scout", "eco-codex-ro", "eco-builder", "eco-planner", "eco-ag-builder", "eco-reviewer"],
     "roles": [
       {
         "name": "eco-scout",
@@ -334,6 +344,36 @@ Para cada etapa `(kind, effortClass)`:
         "timeoutSeconds": null,
         "fallback": "eco-builder",
         "orchestrator": null
+      },
+      {
+        "name": "eco-oc-free",
+        "agent": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "effort": null,
+        "readOnly": true,
+        "timeoutSeconds": null,
+        "fallback": "eco-scout",
+        "orchestrator": null
+      },
+      {
+        "name": "eco-oc-go-ro",
+        "agent": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "effort": null,
+        "readOnly": true,
+        "timeoutSeconds": null,
+        "fallback": "eco-codex-ro",
+        "orchestrator": null
+      },
+      {
+        "name": "eco-oc-go",
+        "agent": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "effort": null,
+        "readOnly": false,
+        "timeoutSeconds": null,
+        "fallback": "eco-builder",
+        "orchestrator": null
       }
     ],
     "rules": [
@@ -368,12 +408,44 @@ Para cada etapa `(kind, effortClass)`:
         "efforts": [],
         "gates": [],
         "role": "eco-builder"
+      },
+      {
+        "id": "eco-oc-review",
+        "enabled": true,
+        "kinds": ["review"],
+        "efforts": [],
+        "gates": [],
+        "role": "eco-oc-go-ro"
+      },
+      {
+        "id": "eco-oc-light",
+        "enabled": true,
+        "kinds": ["docs", "scrap", "research"],
+        "efforts": ["light"],
+        "gates": [],
+        "role": "eco-oc-free"
+      },
+      {
+        "id": "eco-oc-research",
+        "enabled": true,
+        "kinds": ["research", "docs"],
+        "efforts": ["standard", "deep"],
+        "gates": [],
+        "role": "eco-oc-go"
+      },
+      {
+        "id": "eco-oc-code",
+        "enabled": true,
+        "kinds": ["code", "command"],
+        "efforts": [],
+        "gates": [],
+        "role": "eco-oc-go"
       }
     ]
   },
   "balanced": {
     "description": "Padrao recomendado: equilibra cota, custo e capacidade por kind e effortClass",
-    "costOrder": ["scout", "codex-reviewer", "planner-std", "codex-builder", "builder", "reviewer-antigravity", "antigravity-planner", "antigravity-builder", "expert"],
+    "costOrder": ["oc-free", "oc-go-ro", "oc-go", "scout", "codex-reviewer", "planner-std", "codex-builder", "builder", "reviewer-antigravity", "antigravity-planner", "antigravity-builder", "expert"],
     "roles": [
       {
         "name": "scout",
@@ -464,6 +536,36 @@ Para cada etapa `(kind, effortClass)`:
         "timeoutSeconds": null,
         "fallback": "codex-builder",
         "orchestrator": null
+      },
+      {
+        "name": "oc-free",
+        "agent": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "effort": null,
+        "readOnly": true,
+        "timeoutSeconds": null,
+        "fallback": "scout",
+        "orchestrator": null
+      },
+      {
+        "name": "oc-go-ro",
+        "agent": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "effort": null,
+        "readOnly": true,
+        "timeoutSeconds": null,
+        "fallback": "codex-reviewer",
+        "orchestrator": null
+      },
+      {
+        "name": "oc-go",
+        "agent": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "effort": null,
+        "readOnly": false,
+        "timeoutSeconds": null,
+        "fallback": "codex-builder",
+        "orchestrator": null
       }
     ],
     "rules": [
@@ -517,6 +619,38 @@ Para cada etapa `(kind, effortClass)`:
         "efforts": [],
         "gates": [],
         "role": "builder"
+      },
+      {
+        "id": "bal-oc-light-ro",
+        "enabled": true,
+        "kinds": ["docs", "scrap", "research"],
+        "efforts": ["light"],
+        "gates": [],
+        "role": "oc-free"
+      },
+      {
+        "id": "bal-oc-review",
+        "enabled": true,
+        "kinds": ["review"],
+        "efforts": ["light", "standard"],
+        "gates": [],
+        "role": "oc-go-ro"
+      },
+      {
+        "id": "bal-oc-planner",
+        "enabled": true,
+        "kinds": ["research", "docs"],
+        "efforts": ["light", "standard"],
+        "gates": [],
+        "role": "oc-go"
+      },
+      {
+        "id": "bal-oc-code",
+        "enabled": true,
+        "kinds": ["code", "command"],
+        "efforts": ["light", "standard"],
+        "gates": [],
+        "role": "oc-go"
       }
     ]
   },
@@ -778,6 +912,7 @@ mode: <sozinho|aprovacao> | preset: balanced | kind: <kind> | effortClass: <ligh
 profile: decision:<decidir|detalhar> verification:<automated|manual|none> risk:<alto|baixo> ambiguity:<aberta|fechada> blast:<1-2|localizado|transversal>
 installed: <lista de agent ids retornados por orca agent installed>
 quotas: claude(5h=5%, 7d=66%), codex(5h=0%, 7d=74%), antigravity(5h=12%, 7d=6%)
+policy: <nenhuma|opencode-economy> | override: <nenhuma|modelo pedido pelo usuário>
 planner  -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
 executor -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
 reviewer -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum> | vendor-independence:<ok|fallback>
@@ -820,6 +955,7 @@ orca terminal read --terminal <handle> --limit 50 --json
 - **NUNCA passe `--effort` sem `--model`:** no `orca agent launch`, `--effort` exige `--model`; quando `"model": null`, omita ambos.
 - **NUNCA use modo não-interativo (`-p`, `--print`, `exec`, `run`):** se `tui-idle` falhar em duas tentativas, interrompa e avise o usuário.
 - **NUNCA trate `status: unavailable` ou agente sem cota como crítico:** apenas provedores com `status: ok` e `worst_pct >= criticalThreshold` disparam fallback.
+- **NUNCA roteie OpenCode/OpenCode Go para modelo das faixas B/C como primeira escolha:** o OpenCode é sempre econômico (Free ou faixa A); B só após `probe: FAIL` e C só por pedido explícito do usuário.
 - **NUNCA permita que um papel `readOnly: true` faça fallback para `readOnly: false` no Reviewer.**
 - **NUNCA crie worktrees separados por etapa:** todo o ciclo usa `--worktree active`.
 - **NUNCA execute código, testes do projeto-alvo ou gravação de spec/plano diretamente no Orquestrador.**
