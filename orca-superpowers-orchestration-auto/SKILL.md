@@ -94,7 +94,12 @@ Regras rígidas de portabilidade:
   - `claude-sonnet-5-5-low`, `claude-sonnet-5-5-medium`, `claude-sonnet-5-5-high`
   - `gpt-oss-120b-medium`
 - **Claude (`claude`):** modelos/aliases configurados (`claude-sonnet-5-5`, `claude-opus-5-5`, `haiku`, ou `null` para default).
-- **Codex (`codex`), OpenCode (`opencode`, `opencode2`), Copilot (`copilot`) e demais agentes sem listagem unificada:** usar `"model": null` e `"effort": null` (default do próprio agente, omitindo `--model` e `--effort`).
+- **OpenCode (`opencode`, `opencode2`):** `opencode models` lista os modelos disponíveis:
+  - **OpenCode Go** (`opencode-go/`): Kimi K3, K3.1 Pro, Gemini 4 Argon, Qwen3.8 Max/Flash, Qwen3.7 Plus, Qwen4 Max, Grok 4.7, GLM-5.3/5.3-Flash/5.4, Step 5, MiniMax M3/M3.1 Flash/M4, DeepSeek V4 Pro/V4.1 Flash, Hy3/Hy4/Hy4 Flash/Hy4 Preview, GPT-5.6 Luna/GPT-6 Luna, MiMo-V2.6-Pro/MiMo-V2.6-Flash, Claude Haiku 5.5, LongCat-2.5, Muse Spark 1.2/1.3 Contributor, Beam Contributor, Iceman Contributor Free
+  - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
+  - Quando usar modelo específico, passe via `--model opencode-go/<modelo>` ou `--model opencode/<modelo>`; caso contrário, use `"model": null` (default do agente).
+  - **Os IDs de modelo vêm de `opencode models`** — use o ID exato retornado pelo CLI (ex.: `opencode-go/kimi-k3`), não o nome de exibição.
+- **Codex (`codex`), Copilot (`copilot`) e demais agentes sem listagem unificada:** usar `"model": null` e `"effort": null` (default do próprio agente, omitindo `--model` e `--effort`).
 
 ---
 

@@ -88,7 +88,10 @@ Sugestão de pareamento agente↔modelo por papel — **não é regra nem lista 
 | Reviewer | Antigravity (`agy`, default Gemini) | Contexto longo sobre diff + spec e vendor independente do Executor: não aprova o próprio trabalho |
 | Handoff em cadeia | rotaciona o agente não usado a cada salto | Independência por salto pesa mais que força bruta |
 
-- OpenCode nesta máquina só expõe modelo free (sem provider pago configurado): sugestão é usá-lo como Orquestrador ou em handoff; como Reviewer costuma ser fraco — avise uma vez e siga a escolha do usuário.
+- OpenCode expõe modelos via `opencode models`:
+  - **OpenCode Go** (`opencode-go/`): Kimi K3, K3.1 Pro, Gemini 4 Argon, Qwen3.8 Max/Flash, Qwen3.7 Plus, Qwen4 Max, Grok 4.7, GLM-5.3/5.3-Flash/5.4, Step 5, MiniMax M3/M3.1 Flash/M4, DeepSeek V4 Pro/V4.1 Flash, Hy3/Hy4/Hy4 Flash/Hy4 Preview, GPT-5.6 Luna/GPT-6 Luna, MiMo-V2.6-Pro/MiMo-V2.6-Flash, Claude Haiku 5.5, LongCat-2.5, Muse Spark 1.2/1.3 Contributor, Beam Contributor, Iceman Contributor Free
+  - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
+  - Sugestão: Go para Planner/Executor (modelos mais fortes), Free para Orquestrador/handoff; como Reviewer, modelos Free costumam ser fracos — avise uma vez e siga a escolha do usuário.
 - Se o CLI escolhido não subir a TUI em 2 tentativas de `tui-idle`, avise o usuário e pergunte qual agente usar em seguida; nunca recua para `-p`/`exec`/`run`.
 
 ---
@@ -141,7 +144,7 @@ Rode no seu próprio terminal e inclua o resultado na pergunta ao usuário:
 
 | Agente | Como descobrir o modelo atual |
 |---|---|
-| OpenCode | `opencode models` (lista os modelos disponíveis; sem provider pago só aparecem os free) |
+| OpenCode | `opencode models` (lista modelos Go e Free disponíveis) |
 | Claude Code | campo `model` de `%USERPROFILE%\.claude\settings.json` |
 | Codex | campos `model` e `model_reasoning_effort` de `%USERPROFILE%\.codex\config.toml` |
 | Antigravity | modelo default do vendor (Gemini); CLI não expõe flag de modelo — registre como "default" |
