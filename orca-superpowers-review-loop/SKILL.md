@@ -55,7 +55,7 @@ Sugestão de pareamento agente↔modelo por papel — **não é regra nem lista 
   - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
   - **OpenCode/OpenCode Go: sempre faixa econômica.** Sugira `opencode-go/deepseek-v4.1-flash` (faixa A: $100/mês, ~43,3k req/5h) ou um modelo Free (`opencode/`) para papéis leves; nunca sugira como primeira escolha Kimi K3, Gemini 4 Argon, Qwen3.8 Max, Grok 4.7, Step 5, Qwen4 Max, Kimi K3.1 Pro, DeepSeek V4 Pro, Hy4 preview ou GPT-5.6 Luna (faixa C: $15–$30/mês, o limite acaba rápido). Faixa B (`minimax-m3.1-flash`, `hy3`, `qwen3.7-plus`, `glm-5.3`, `gpt-6-luna`, `claude-haiku-5-5`) só depois que a econômica falhar. Pedido explícito do usuário por outro modelo vale e é registrado.
   - Como Reviewer, modelos Free costumam ser fracos — avise uma vez e siga a escolha do usuário.
-- Se o CLI escolhido não subir a TUI em 2 tentativas de `tui-idle`, avise o usuário e pergunte qual agente usar em seguida; nunca recua para `-p`/`exec`/`run`.
+- **Validação de abertura (toda abertura de agente):** antes do `terminal send`, confirme que a subida funcionou. Falha = erro no `terminal create`, `wait --for tui-idle` com `satisfied: false` nas 2 tentativas, ou TUI aberta que morreu/errou antes do prompt (leia com `orca terminal read --limit 50 --json` — ex.: `This OpenCode Go model is hosted outside Europe and the United States`, crash do CLI, falha de autenticação). **1ª falha → fallback automático:** feche o terminal que falhou (`orca terminal close`), abra o próximo agente sugerido da matriz (Fixer/Reviewer de vendor independente) e refaça a abertura **uma única vez**. **2ª falha na mesma etapa → pare e avise o usuário** (pergunte qual agente usar em seguida). Nunca recua para `-p`/`exec`/`run`.
 - Ao escolher o agente, confirme também o modelo (Descoberta de Modelos no Passo 0 do orca-superpowers-orchestrator).
 
 ---
@@ -93,7 +93,7 @@ Falhou → o aviso não teria destino: informe o usuário e pare.
 ```bash
 orca terminal create --worktree active --title "fix-<N>-Fixer" --focus --command "<FIXER_CLI>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
-# satisfied: false → repita UMA vez com timeout maior; ainda false → PARE e avise o usuário
+# satisfied: false → repita UMA vez com timeout maior; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário
 orca terminal send --terminal <handle> --text "<TEMPLATE_FIXER>" --enter --json
 ```
 
@@ -189,4 +189,4 @@ orca worktree current --json
 - **NUNCA deixe o Fixer tocar em código fora dos itens apontados** (refatoração extra invalida o escopo do review).
 - **NUNCA aceite o ponytail como desculpa para entregar item sem teste, sem validação ou com a causa raiz intacta:** correção menor e inacabada volta reprovada e queima uma das 3 iterações.
 - **NUNCA avance sem o aviso enviado ao `<ORQ_HANDLE>` real** resolvido no Passo 0.
-- **TUI é OBRIGATÓRIA em 100% dos turnos**: `--focus` + `tui-idle` antes do `send`; duas falhas de `satisfied: false` → interrompa e avise o usuário. **NUNCA** use `-p`/`exec`/`run`.
+- **TUI é OBRIGATÓRIA em 100% dos turnos**: `--focus` + `tui-idle` antes do `send`, com **Validação de abertura** em toda abertura: 1ª falha de `satisfied: false` (duas tentativas) → fallback automático para o próximo agente, uma tentativa; 2ª falha → interrompa e avise o usuário. **NUNCA** use `-p`/`exec`/`run`.

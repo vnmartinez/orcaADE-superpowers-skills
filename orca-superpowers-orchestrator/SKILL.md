@@ -54,7 +54,7 @@ Diferente do handoff em cadeia simples, o Orquestrador atua estritamente como **
 
 ## Agentes Suportados e Matriz de Invocação
 
-O Orquestrador suporta qualquer permutação dos 4 agentes instalados no sistema. **Abrir a TUI interativa é OBRIGATÓRIO em toda etapa** — todo agente nasce como TUI visível (`--focus`), e não existe fallback para modo não-interativo (`-p`/`exec`/`run`): se a TUI não abrir, o fluxo é interrompido e o usuário é avisado, jamais se recorre ao modo batch. O prompt é injetado depois, via `orca terminal send`, apenas após a TUI confirmar pronta (`tui-idle`):
+O Orquestrador suporta qualquer permutação dos 4 agentes instalados no sistema. **Abrir a TUI interativa é OBRIGATÓRIO em toda etapa** — todo agente nasce como TUI visível (`--focus`), e não existe fallback para modo não-interativo (`-p`/`exec`/`run`): se a TUI não abrir, vale a **Validação de abertura** (fallback automático uma vez para o próximo agente sugerido; na segunda falha o fluxo é interrompido e o usuário avisado), jamais se recorre ao modo batch. O prompt é injetado depois, via `orca terminal send`, apenas após a TUI confirmar pronta (`tui-idle`):
 
 O modelo faz parte da invocação (`--model <modelo>` no Claude Code, `-m <modelo>` no Codex). As sugestões de modelo desta skill são apenas sugestões: o usuário define o modelo de cada etapa, inclusive nenhum (default do CLI). Modelos muito fracos (ex.: `haiku`, modelos free) costumam pular etapas de protocolo — avise uma vez, mas siga a escolha do usuário.
 
@@ -70,7 +70,7 @@ Padrão de injeção do prompt em qualquer passo:
 ```bash
 orca terminal create --worktree active --title "<titulo>" --focus --command "<AGENTE_INTERATIVO>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json   # só envie se satisfied: true
-# satisfied: false → repita o wait uma vez com timeout maior; ainda assim false → PARE e avise o usuário (nunca use -p/exec/run)
+# satisfied: false → repita o wait uma vez com timeout maior; ainda assim false → "Validação de abertura" (fallback automático 1x); 2ª falha → PARE e avise o usuário (nunca use -p/exec/run)
 orca terminal send --terminal <handle> --text "<PROMPT>" --enter --json
 ```
 
@@ -93,7 +93,7 @@ Sugestão de pareamento agente↔modelo por papel — **não é regra nem lista 
   - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
   - **OpenCode/OpenCode Go: sempre faixa econômica.** Sugira `opencode-go/deepseek-v4.1-flash` (faixa A: $100/mês, ~43,3k req/5h) ou um modelo Free (`opencode/`) para papéis leves; nunca sugira como primeira escolha Kimi K3, Gemini 4 Argon, Qwen3.8 Max, Grok 4.7, Step 5, Qwen4 Max, Kimi K3.1 Pro, DeepSeek V4 Pro, Hy4 preview ou GPT-5.6 Luna (faixa C: $15–$30/mês, o limite acaba rápido). Faixa B (`minimax-m3.1-flash`, `hy3`, `qwen3.7-plus`, `glm-5.3`, `gpt-6-luna`, `claude-haiku-5-5`) só depois que a econômica falhar. Pedido explícito do usuário por outro modelo vale e é registrado.
   - Como Reviewer, modelos Free costumam ser fracos — avise uma vez e siga a escolha do usuário.
-- Se o CLI escolhido não subir a TUI em 2 tentativas de `tui-idle`, avise o usuário e pergunte qual agente usar em seguida; nunca recua para `-p`/`exec`/`run`.
+- **Validação de abertura (toda abertura de agente):** antes do `terminal send`, confirme que a subida funcionou. Falha = erro no `terminal create`, `wait --for tui-idle` com `satisfied: false` nas 2 tentativas, ou TUI aberta que morreu/errou antes do prompt (leia com `orca terminal read --limit 50 --json` — ex.: `This OpenCode Go model is hosted outside Europe and the United States`, crash do CLI, falha de autenticação). **1ª falha → fallback automático:** feche o terminal que falhou (`orca terminal close`), abra o próximo agente sugerido da matriz (vendor independente no Reviewer) e refaça a abertura **uma única vez**. **2ª falha na mesma etapa → pare e avise o usuário** com a causa (pergunte qual agente usar em seguida). Nunca recua para `-p`/`exec`/`run`.
 
 ---
 
@@ -208,7 +208,7 @@ O Orquestrador não cria o plano diretamente. Ele cria uma aba no Orca para o Pl
 # TUI obrigatória: --focus + agente interativo; sem tui-idle satisfied não há Passo 1
 orca terminal create --worktree active --title "1-Planner" --focus --command "<PLANNER_CLI>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
-# satisfied: false → repita o wait com timeout maior; ainda false → PARE e avise o usuário (proibido recorrer a modo não-interativo)
+# satisfied: false → repita o wait com timeout maior; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário (proibido recorrer a modo não-interativo)
 orca terminal send --terminal <handle> --text "<TEMPLATE_DO_PROMPT_ABAIXO>" --enter --json
 ```
 
@@ -256,7 +256,7 @@ Com o Passo 2 concluído (modo `sozinho`: plano validado; modo `aprovacao`: apro
 # TUI obrigatória: --focus + agente interativo; sem tui-idle satisfied não há Passo 3
 orca terminal create --worktree active --title "2-Executor" --focus --command "<EXECUTOR_CLI>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
-# satisfied: false → repita o wait com timeout maior; ainda false → PARE e avise o usuário (proibido recorrer a modo não-interativo)
+# satisfied: false → repita o wait com timeout maior; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário (proibido recorrer a modo não-interativo)
 orca terminal send --terminal <handle> --text "<TEMPLATE_DO_PROMPT_ABAIXO>" --enter --json
 ```
 
@@ -290,7 +290,7 @@ Com a implementação concluída e commitada, o Orquestrador aciona o Revisor:
 # TUI obrigatória: --focus + agente interativo; sem tui-idle satisfied não há Passo 4
 orca terminal create --worktree active --title "3-Reviewer" --focus --command "<REVIEWER_CLI>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
-# satisfied: false → repita o wait com timeout maior; ainda false → PARE e avise o usuário (proibido recorrer a modo não-interativo)
+# satisfied: false → repita o wait com timeout maior; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário (proibido recorrer a modo não-interativo)
 orca terminal send --terminal <handle> --text "<TEMPLATE_DO_PROMPT_ABAIXO>" --enter --json
 ```
 
@@ -358,7 +358,7 @@ orca terminal wait --terminal <handle> --for exit --timeout-ms 300000 --json
 - **NUNCA permita que o Executor pule a marcação das checkboxes no plano:** o Orquestrador depende do plano para validar a conclusão antes de chamar o Reviewer.
 - **NUNCA considere o Review concluído sem a execução dos comandos reais de teste do projeto.**
 - **NUNCA crie novos worktrees separados para cada agente:** todos os agentes devem operar no mesmo worktree ativo (`--worktree active`).
-- **TUI é OBRIGATÓRIA em 100% das etapas:** todo `terminal create` de agente usa comando interativo + `--focus` + `wait --for tui-idle` antes do envio do prompt. **NUNCA** exista fallback para `-p`/`exec`/`run`: se a TUI não abrir (duas tentativas de `tui-idle` com `satisfied: false`), interrompa o fluxo e avise o usuário.
+- **TUI é OBRIGATÓRIA em 100% das etapas:** todo `terminal create` de agente usa comando interativo + `--focus` + `wait --for tui-idle` antes do envio do prompt, e a **Validação de abertura** roda em toda abertura: 1ª falha (duas tentativas de `satisfied: false`) → fallback automático para o próximo agente, uma tentativa; 2ª falha → interrompa o fluxo e avise o usuário. **NUNCA** exista fallback para `-p`/`exec`/`run`.
 - **NUNCA avance de etapa sem o aviso explícito do agente:** toda injeção de prompt deve conter o `<ORQ_HANDLE>` real e o comando de notificação; sem `ETAPA <nome> CONCLUÍDA` no terminal do Orquestrador, a etapa está indeterminada — leia o terminal do agente antes de decidir.
 - **NUNCA se esqueça de resolver o handle do orquestrador (`orca terminal show`) antes do Passo 1:** sem ele os agentes não têm destino para o aviso.
 - **NUNCA aceite o ponytail como desculpa para pular teste, validação, segurança ou item do plano:** ele encurta a solução, não o acabamento da mudança. Diff menor com tarefa inacabada é `status: FALHA`.

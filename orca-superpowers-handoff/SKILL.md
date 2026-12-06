@@ -65,7 +65,7 @@ Sugestão de pareamento agente↔modelo por papel — **não é regra nem lista 
   - **Modelos Free** (`opencode/`): Big Pickle, DeepSeek V4.1 Flash Free, Flint 40B Free, Hy4 Flash Free, Iceman Free, MiMo-V2.6-Flash Free, Nemotron 3.5 Lightning Free, Nemotron 3.5 Super VL Free, Seaglass Alpha Free, Tidepool Alpha Free
   - **OpenCode/OpenCode Go: sempre faixa econômica.** Sugira `opencode-go/deepseek-v4.1-flash` (faixa A: $100/mês, ~43,3k req/5h) ou um modelo Free (`opencode/`) para papéis leves; nunca sugira como primeira escolha Kimi K3, Gemini 4 Argon, Qwen3.8 Max, Grok 4.7, Step 5, Qwen4 Max, Kimi K3.1 Pro, DeepSeek V4 Pro, Hy4 preview ou GPT-5.6 Luna (faixa C: $15–$30/mês, o limite acaba rápido). Faixa B (`minimax-m3.1-flash`, `hy3`, `qwen3.7-plus`, `glm-5.3`, `gpt-6-luna`, `claude-haiku-5-5`) só depois que a econômica falhar. Pedido explícito do usuário por outro modelo vale e é registrado.
   - Como Reviewer, modelos Free costumam ser fracos — avise uma vez e siga a escolha do usuário.
-- Se o CLI escolhido não subir a TUI em 2 tentativas de `tui-idle`, avise o usuário e pergunte qual agente usar em seguida; nunca recua para `-p`/`exec`/`run`.
+- **Validação de abertura (toda abertura de agente):** antes do `terminal send`, confirme que a subida funcionou. Falha = erro no `terminal create`, `wait --for tui-idle` com `satisfied: false` nas 2 tentativas, ou TUI aberta que morreu/errou antes do prompt (leia com `orca terminal read --limit 50 --json` — ex.: `This OpenCode Go model is hosted outside Europe and the United States`, crash do CLI, falha de autenticação). **1ª falha → fallback automático:** feche o terminal que falhou (`orca terminal close`), abra o próximo agente sugerido da matriz e refaça a abertura **uma única vez**. **2ª falha na mesma etapa → pare e avise o usuário** (pergunte qual agente usar em seguida). Nunca recua para `-p`/`exec`/`run`.
 
 ---
 
@@ -105,7 +105,7 @@ REQUISITO INICIAL:
   ```bash
   # 1. Abre a TUI interativa do AGY
   orca terminal create --worktree active --title "3-AGY-Review" --focus --command "agy --dangerously-skip-permissions" --json
-  # 2. Aguarda a TUI confirmar pronta (repita uma vez se satisfied: false; ainda false → PARE e avise o usuário)
+  # 2. Aguarda a TUI confirmar pronta (repita uma vez se satisfied: false; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário)
   orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
   # 3. Só então injeta o prompt da auditoria
   orca terminal send --terminal <handle> --text "Use o protocolo de code review do Superpowers (superpowers:requesting-code-review). Avalie o git diff da branch contra o plano em docs/superpowers/plans/<nome-do-plano>.md e a spec em docs/superpowers/specs/. Execute a suíte de testes do projeto e produza a auditoria nos moldes do template (Strengths, Issues: Critical/Important/Minor, Recommendations, Assessment: Ready to merge / With fixes). Se houver pendências, salve em docs/superpowers/reviews/ e pause; se aprovado, emita o resumo no terminal." --enter --json
@@ -124,7 +124,7 @@ REQUISITO INICIAL:
   ```bash
   # 1. Abre a TUI interativa do Codex
   orca terminal create --worktree active --title "2-Codex-Exec" --focus --command "codex --dangerously-bypass-approvals-and-sandbox" --json
-  # 2. Aguarda a TUI confirmar pronta (repita uma vez se satisfied: false; ainda false → PARE e avise o usuário)
+  # 2. Aguarda a TUI confirmar pronta (repita uma vez se satisfied: false; ainda false → "Validação de abertura": fallback automático 1x para o próximo agente; 2ª falha → PARE e avise o usuário)
   orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 120000 --json
   # 3. Só então injeta o prompt do plano
   orca terminal send --terminal <handle> --text "Use a skill superpowers:executing-plans e a skill ponytail no nível full (/ponytail full); sem a skill instalada, aplique o princípio na mão e diga isso no fim. Leia o plano em docs/superpowers/plans/<nome-do-plano>.md, revise criticamente, execute cada tarefa em TDD estrito com commits atômicos e atualize as checkboxes. Menor diff que cumpre cada tarefa: reuse helper, componente e padrão que já existem no repo e não crie abstração, wrapper, flag ou código 'para depois' que o plano não pediu — isso nunca reduz TDD, validação, segurança nem item do plano. Ao concluir a implementação, execute a Task Final do plano para acionar o AGY via Orca CLI conforme a skill orca-superpowers-handoff." --enter --json
@@ -193,4 +193,4 @@ REQUISITO INICIAL:
 - **NUNCA** aceitar o ponytail como desculpa para pular teste, validação, segurança ou item do plano: ele encurta a solução, não o acabamento da mudança.
 - **NUNCA** ligar o ponytail no AGY (Etapa 3): quem audita não julga com o mesmo viés de economia de quem planejou e executou.
 - **NUNCA** aprovar o review no AGY baseado apenas em leitura visual de código: a suíte real de testes deve ser executada obrigatoriamente.
-- **NUNCA** despachar nenhum dos 4 agentes (Claude Code, Codex, AGY, OpenCode) em modo não-interativo: todo agente nasce como TUI interativa (`--focus` + `wait --for tui-idle`), e o prompt é injetado depois via `terminal send`. Sem TUI (duas tentativas de `satisfied: false`), interrompa e avise o usuário; jamais recaia em `-p`/`exec`/`run`.
+- **NUNCA** despachar nenhum dos 4 agentes (Claude Code, Codex, AGY, OpenCode) em modo não-interativo: todo agente nasce como TUI interativa (`--focus` + `wait --for tui-idle`), e o prompt é injetado depois via `terminal send`, sempre após a **Validação de abertura**: 1ª falha de `satisfied: false` (duas tentativas) → fallback automático para o próximo agente, uma tentativa; 2ª falha → interrompa e avise o usuário; jamais recaia em `-p`/`exec`/`run`.

@@ -774,6 +774,14 @@ Para cada etapa `(kind, effortClass)`:
 
 ## Protocolo Operacional do Orquestrador
 
+### Validação de abertura (toda abertura de agente)
+
+Antes de qualquer `orca terminal send` (Planner, Executor, Reviewer), confirmar que a subida do agente funcionou.
+
+- **Falha de abertura:** erro no `orca agent launch ... --json`; `wait --for tui-idle` com `satisfied: false` nas 2 tentativas; ou TUI aberta que morreu/errou antes do prompt (leia com `orca terminal read --terminal <handle> --limit 50 --json` — ex.: `This OpenCode Go model is hosted outside Europe and the United States`, crash do CLI, falha de autenticação).
+- **1ª falha → fallback automático:** não envie prompt naquele terminal; feche-o (`orca terminal close --terminal <handle> --json`), escolha o próximo candidato compatível da mesma etapa (próximo papel em `costOrder`, preservando `readOnly: true` no Reviewer e a independência de vendor) e refaça a abertura **uma única vez**, registrando `launch-fallback:<de→para>` na Trilha de Auditoria.
+- **2ª falha na mesma etapa:** pare e avise o usuário com a trilha completa. Jamais recua para `-p`/`--print`/`exec`/`run`.
+
 ### Passo 0: Coleta Dinâmica, Perfil da Tarefa e Roteamento Inicial
 
 1. Resolver o handle do próprio orquestrador antes de qualquer despacho:
@@ -797,7 +805,7 @@ Abrir a TUI do agente escolhido para o Planner (omitindo `--model` e `--effort` 
 ```bash
 orca agent launch --agent <PLANNER_AGENT> --worktree active [--model <PLANNER_MODEL> [--effort <PLANNER_EFFORT>]] --surface terminal --focus --json
 orca terminal wait --terminal <handle_planner> --for tui-idle --timeout-ms 120000 --json
-# satisfied: false -> repetir wait UMA vez com --timeout-ms 180000; ainda false -> PARAR e avisar o usuário
+# satisfied: false -> repetir wait UMA vez com --timeout-ms 180000; ainda false -> "Validação de abertura": fallback automático 1x; 2a falha -> PARAR e avisar o usuário
 orca terminal send --terminal <handle_planner> --text "<PROMPT_PLANNER>" --enter --json
 ```
 
@@ -847,7 +855,7 @@ Assim que o Planner concluir:
 ### Passo 3: Disparo da Implementação (Executor)
 
 1. Reexecutar `bash <caminho-da-skill>/scripts/get-quotas.sh` para atualizar cotas após o Passo 2 e recalcular o Executor se necessário.
-2. Abrir o Executor em TUI interativa obrigatória (`orca agent launch ... --surface terminal --focus --json`, `wait --for tui-idle`, `orca terminal send`).
+2. Abrir o Executor em TUI interativa obrigatória (`orca agent launch ... --surface terminal --focus --json`), aplicar a **Validação de abertura** (fallback automático 1x se a subida falhar) e só então `wait --for tui-idle` + `orca terminal send`.
 
 #### Template de Prompt do Executor:
 ```text
@@ -874,7 +882,7 @@ Aguardar `ETAPA executor CONCLUÍDA`, confirmar que todas as checkboxes do plano
 
 1. Reexecutar `bash <caminho-da-skill>/scripts/get-quotas.sh`.
 2. Resolver o Reviewer aplicando guarda `readOnly: true` e **independência de vendor** em relação ao `agent` que executou o Executor.
-3. Abrir o Reviewer em TUI interativa obrigatória (`orca agent launch ... --surface terminal --focus --json`, `wait --for tui-idle`, `orca terminal send`).
+3. Abrir o Reviewer em TUI interativa obrigatória (`orca agent launch ... --surface terminal --focus --json`), aplicar a **Validação de abertura** (fallback automático 1x se a subida falhar) e só então `wait --for tui-idle` + `orca terminal send`.
 
 #### Template de Prompt do Reviewer:
 ```text
@@ -914,9 +922,9 @@ profile: decision:<decidir|detalhar> verification:<automated|manual|none> risk:<
 installed: <lista de agent ids retornados por orca agent installed>
 quotas: claude(5h=5%, 7d=66%), codex(5h=0%, 7d=74%), antigravity(5h=12%, 7d=6%)
 policy: <nenhuma|opencode-economy> | override: <nenhuma|modelo pedido pelo usuário>
-planner  -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
-executor -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
-reviewer -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum> | vendor-independence:<ok|fallback>
+planner  -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | launch-fallback:<de→para ou nenhum> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
+executor -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | launch-fallback:<de→para ou nenhum> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum>
+reviewer -> rule:<id> | role:<nome> | agent:<id> | model:<id|default> | cost:<índice em costOrder> | launch-fallback:<de→para ou nenhum> | probe:<PASS|FAIL> | escalation:<de→para ou nenhum> | vendor-independence:<ok|fallback>
 ```
 
 Cada linha `profile` + `probe` + `escalation` é a evidência de ciclos anteriores: ao classificar a próxima tarefa, o orquestrador relê as últimas trilhas do mesmo domínio e usa `probe: FAIL`/`escalation` registrados ali como sinal de que o papel mais barato daquele perfil não bastou — subindo o ponto de partida sem perguntar nada ao usuário.
@@ -954,7 +962,7 @@ orca terminal read --terminal <handle> --limit 50 --json
 - **NUNCA reexeute uma etapa mais de uma vez por `probe: FAIL`:** segundo FAIL consecutivo interrompe o ciclo e avisa o usuário com a trilha.
 - **NUNCA dispare o Executor sem plano validado no Passo 2:** no modo `aprovacao`, sem confirmação afirmativa do usuário; no modo `sozinho`, sem confrontar spec/plano com o filesystem.
 - **NUNCA passe `--effort` sem `--model`:** no `orca agent launch`, `--effort` exige `--model`; quando `"model": null`, omita ambos.
-- **NUNCA use modo não-interativo (`-p`, `--print`, `exec`, `run`):** se `tui-idle` falhar em duas tentativas, interrompa e avise o usuário.
+- **NUNCA use modo não-interativo (`-p`, `--print`, `exec`, `run`) nem envie prompt sem validar a subida:** 1ª falha de `tui-idle`/abertura → fallback automático para o próximo candidato (uma tentativa, seção "Validação de abertura"); 2ª falha na mesma etapa → interrompa e avise o usuário.
 - **NUNCA trate `status: unavailable` ou agente sem cota como crítico:** apenas provedores com `status: ok` e `worst_pct >= criticalThreshold` disparam fallback.
 - **NUNCA roteie OpenCode/OpenCode Go para modelo das faixas B/C como primeira escolha:** o OpenCode é sempre econômico (Free ou faixa A); B só após `probe: FAIL` e C só por pedido explícito do usuário.
 - **NUNCA permita que um papel `readOnly: true` faça fallback para `readOnly: false` no Reviewer.**

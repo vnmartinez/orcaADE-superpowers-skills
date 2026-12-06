@@ -456,8 +456,11 @@ test_skill_opencode_economy_policy() {
 
   assert_contains "opencode_policy_rule" "sempre na faixa econômica" "$doc"
   assert_contains "opencode_policy_audit" "policy:opencode-economy" "$doc"
-  assert_contains "opencode_policy_tier_a_id" "opencode-go/deepseek-v4.1-flash" "$doc"
-  assert_contains "opencode_policy_free_id" "opencode/deepseek-v4.1-flash-free" "$doc"
+  assert_contains "opencode_policy_tier_a_id" '"model": "opencode/deepseek-v4.1-flash-free"' "$doc"
+  assert_contains "opencode_region_note" "hosted outside Europe and the United States" "$doc"
+  assert_contains "opencode_policy_free_id" 'corrigido para `opencode/deepseek-v4.1-flash-free`' "$doc"
+  assert_not_contains "opencode_policy_no_region_blocked_go" '"model": "opencode-go/deepseek-v4.1-flash"' "$doc"
+  assert_not_contains "opencode_policy_no_region_blocked_longcat" '"model": "opencode-go/longcat-2.5"' "$doc"
   assert_contains "opencode_policy_economy_role" '"name": "eco-oc-go"' "$doc"
   assert_contains "opencode_policy_balanced_role" '"name": "oc-go"' "$doc"
   assert_not_contains "opencode_policy_no_tier_c_kimi" '"model": "opencode-go/kimi-k3"' "$doc"
@@ -492,6 +495,34 @@ test_skill_required_sections_and_contract
 test_skill_no_forbidden_tools_paths_or_pii
 test_skill_presets_integrity
 test_skill_opencode_economy_policy
+
+test_launch_validation_rule() {
+  if [ ! -f "$SKILL_MD" ]; then
+    printf 'FAIL: test_launch_validation_rule (missing: %s)\n' "$SKILL_MD" >&2
+    FAIL=$((FAIL + 1))
+    return
+  fi
+  local doc skill_file
+  doc="$(cat "$SKILL_MD")"
+
+  assert_contains "launch_validation_section" "Validação de abertura" "$doc"
+  assert_contains "launch_validation_fallback_marker" "launch-fallback:<de" "$doc"
+  assert_contains "launch_validation_second_fail_stop" "2ª falha na mesma etapa" "$doc"
+
+  for skill_file in \
+    "$REPO_ROOT/orca-superpowers-orchestrator/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-handoff/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-review-loop/SKILL.md" \
+    "$REPO_ROOT/orca-superpowers-merge/SKILL.md"; do
+    if [ -f "$skill_file" ] && grep -F -q "Validação de abertura" "$skill_file"; then
+      printf 'PASS: launch_validation_%s\n' "$(basename "$(dirname "$skill_file")")"
+      PASS=$((PASS + 1))
+    else
+      printf 'FAIL: launch_validation_%s\n' "$(basename "$(dirname "$skill_file")")" >&2
+      FAIL=$((FAIL + 1))
+    fi
+  done
+}
 
 test_skill_readme() {
   if [ ! -f "$SKILL_README" ]; then
@@ -577,6 +608,7 @@ test_all_sh_scripts_lf_and_syntax() {
 test_skill_readme
 test_root_readme_5_destinations
 test_all_sh_scripts_lf_and_syntax
+test_launch_validation_rule
 
 printf 'Summary: PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 if [ "$FAIL" -gt 0 ]; then
