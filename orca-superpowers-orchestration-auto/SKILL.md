@@ -105,8 +105,9 @@ Regras rígidas de portabilidade:
   | B — padrão | `minimax-m3.1-flash`, `minimax-m3`, `hy3`, `hy4`, `qwen3.7-plus`, `mimo-v2.6-pro`, `glm-5.3`, `gpt-6-luna`, `claude-haiku-5-5` | $15–$200 / 2,6k–4,3k | só após `probe: FAIL` da faixa A |
   | C — caro | `kimi-k3`, `gemini-4-argon`, `qwen3.8-max`, `grok-4.7`, `step-5`, `qwen4-max`, `kimi-k3.1-pro`, `deepseek-v4-pro`, `hy4-preview`, `gpt-5.6-luna` | $15–$30 / 98–2k | proibido como primeira escolha; só por pedido explícito |
 
+  - **Região (privacidade da org no console do OpenCode):** `opencode-go/deepseek-v4.1-flash` (label "DeepSeek V4.1 Flash 1017") e `opencode-go/longcat-2.5` falham com `This OpenCode Go model is hosted outside Europe and the United States` enquanto a org estiver em EU/US em vez de Global (`settings/privacy#regions`) — a chamada morre em ~2 s e a TUI parece "travar na inicialização". Não use como primeira escolha — o preset usa `opencode/deepseek-v4.1-flash-free` (OpenCode API, pedido do usuário em 2026-12-06). Alternativas faixa A verificadas por sondagem em 2026-12-06: `mimo-v2.6-flash`, `glm-5.3-flash`, `qwen3.8-flash`, `hy4-flash` (e os `opencode/*-free` correspondentes).
   - Modelo específico: `--model opencode-go/<id>` ou `--model opencode/<id>`; sem modelo, use `"model": null` (default do agente).
-  - **Os IDs vêm de `opencode models`** — use o ID exato retornado pelo CLI (ex.: `opencode-go/deepseek-v4.1-flash`), não o nome de exibição.
+  - **Os IDs vêm de `opencode models`** — use o ID exato retornado pelo CLI (ex.: `opencode/deepseek-v4.1-flash-free`), não o nome de exibição.
 - **Codex (`codex`), Copilot (`copilot`) e demais agentes sem listagem unificada:** usar `"model": null` e `"effort": null` (default do próprio agente, omitindo `--model` e `--effort`).
 
 ---
@@ -247,7 +248,7 @@ Mapeamento por etapa:
 
 Para cada etapa `(kind, effortClass)`:
 
-**Política OpenCode (antes do passo 1):** se o agente do papel for `opencode` ou `opencode2`, o modelo é sempre da faixa A ou Free. Papel que aponte para modelo da faixa B/C é corrigido para `opencode-go/deepseek-v4.1-flash` (Planner/Executor) ou `opencode/deepseek-v4.1-flash-free` (scout/leitura leve), e a trilha registra `policy:opencode-economy`. Um pedido explícito do usuário por modelo específico sobrepõe a política e é registrado na trilha.
+**Política OpenCode (antes do passo 1):** se o agente do papel for `opencode` ou `opencode2`, o modelo é sempre da faixa A ou Free. Papel que aponte para modelo da faixa B/C é corrigido para `opencode/deepseek-v4.1-flash-free` (qualquer papel OpenCode — escolha do usuário em 2026-12-06), e a trilha registra `policy:opencode-economy`. Um pedido explícito do usuário por modelo específico sobrepõe a política e é registrado na trilha.
 
 1. **Avaliação de regras filtrada por `INSTALLED_AGENTS`, ordenada por custo:**
    - Ignorar regra com `enabled == false`.
@@ -358,7 +359,7 @@ Para cada etapa `(kind, effortClass)`:
       {
         "name": "eco-oc-go-ro",
         "agent": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "effort": null,
         "readOnly": true,
         "timeoutSeconds": null,
@@ -368,7 +369,7 @@ Para cada etapa `(kind, effortClass)`:
       {
         "name": "eco-oc-go",
         "agent": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "effort": null,
         "readOnly": false,
         "timeoutSeconds": null,
@@ -550,7 +551,7 @@ Para cada etapa `(kind, effortClass)`:
       {
         "name": "oc-go-ro",
         "agent": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "effort": null,
         "readOnly": true,
         "timeoutSeconds": null,
@@ -560,7 +561,7 @@ Para cada etapa `(kind, effortClass)`:
       {
         "name": "oc-go",
         "agent": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "effort": null,
         "readOnly": false,
         "timeoutSeconds": null,
