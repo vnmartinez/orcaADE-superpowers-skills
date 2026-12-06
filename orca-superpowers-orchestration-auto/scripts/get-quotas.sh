@@ -4,12 +4,18 @@ set -u
 AGENTS_FILE=""
 ACCOUNTS_FILE=""
 
+JSON_MODE=0
+
 usage() {
-  printf 'Usage: %s [--agents-file <path>] [--accounts-file <path>]\n' "$0" >&2
+  printf 'Usage: %s [--agents-file <path>] [--accounts-file <path>] [--json]\n' "$0" >&2
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --json)
+      JSON_MODE=1
+      shift
+      ;;
     --agents-file)
       if [ "$#" -lt 2 ]; then
         usage
@@ -39,7 +45,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 parse_agents_json() {
-  awk '
+  awk -v json="$JSON_MODE" '
   function emit_token(type, val,   parent_t, pkey) {
     if (type == "{") {
       depth++
@@ -56,7 +62,11 @@ parse_agents_json() {
     if (type == "}") {
       if (in_agents && depth == agents_arr_depth + 1) {
         if (cur_id != "") {
-          printf "INSTALLED|%s|%s\n", cur_id, cur_def
+          if (json == "1") {
+            printf "JSON_INSTALLED|{\"id\":\"%s\",\"default\":%s}\n", cur_id, (cur_def == "default" ? "true" : "false")
+          } else {
+            printf "INSTALLED|%s|%s\n", cur_id, cur_def
+          }
         }
       }
       delete ctype[depth]
@@ -123,7 +133,7 @@ parse_agents_json() {
       ch = substr(txt, i, 1)
       if (in_str) {
         if (str_esc) {
-          str = str ch
+          str = str (json == "1" ? "\\" : "") ch
           str_esc = 0
         } else if (ch == "\\") {
           str_esc = 1
@@ -183,9 +193,38 @@ parse_agents_json() {
 }
 
 parse_rate_limits_json() {
-  awk '
-  function flush_provider(   s_out, w_out, p_out, w_win, w_pct, i) {
+  awk -v json="$JSON_MODE" '
+  function jnum(v) {
+    return (v ~ /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$/) ? v : "null"
+  }
+
+  function flush_provider(   s_out, w_out, p_out, w_win, w_pct, i, s_ok, w_ok, j_sess, j_wk, j_win, j_wp, j_plan) {
     if (!p_has_status) {
+      return
+    }
+    if (json == "1") {
+      if (p_status == "ok") {
+        s_ok = (p_sess != "" && jnum(p_sess) != "null")
+        w_ok = (p_wk != "" && jnum(p_wk) != "null")
+        if (s_ok && w_ok) {
+          if ((p_sess + 0) >= (p_wk + 0)) { j_win = "\"session\""; j_wp = jnum(p_sess) } else { j_win = "\"weekly\""; j_wp = jnum(p_wk) }
+        } else if (s_ok) {
+          j_win = "\"session\""; j_wp = jnum(p_sess)
+        } else if (w_ok) {
+          j_win = "\"weekly\""; j_wp = jnum(p_wk)
+        } else {
+          j_win = "null"; j_wp = "null"
+        }
+        j_sess = (s_ok ? jnum(p_sess) : "null")
+        j_wk = (w_ok ? jnum(p_wk) : "null")
+        j_plan = (p_plan == "" ? "null" : "\"" p_plan "\"")
+        printf "JSON_QUOTA|{\"provider\":\"%s\",\"status\":\"ok\",\"sessionUsedPercent\":%s,\"weeklyUsedPercent\":%s,\"worstWindow\":%s,\"worstUsedPercent\":%s,\"planType\":%s}\n", prov, j_sess, j_wk, j_win, j_wp, j_plan
+        for (i = 1; i <= bucket_count; i++) {
+          printf "%s\n", buckets[i]
+        }
+      } else {
+        printf "JSON_QUOTA|{\"provider\":\"%s\",\"status\":\"unavailable\",\"sessionUsedPercent\":null,\"weeklyUsedPercent\":null,\"worstWindow\":null,\"worstUsedPercent\":null,\"planType\":null}\n", prov
+      }
       return
     }
     if (p_status == "ok") {
@@ -249,6 +288,8 @@ parse_rate_limits_json() {
         b_group = ""
         b_win = ""
         b_pct = ""
+        b_name = ""
+        b_name_set = 0
       }
       return
     }
@@ -256,8 +297,15 @@ parse_rate_limits_json() {
     if (type == "}") {
       if (in_rl && prov != "" && in_buckets && depth == buckets_depth + 1) {
         if (b_group != "" && b_win != "" && b_pct != "") {
-          bucket_count++
-          buckets[bucket_count] = "BUCKET|" prov "|" b_group "|" b_win "|" b_pct
+          if (json == "1") {
+            if (jnum(b_win) != "null" && jnum(b_pct) != "null") {
+              bucket_count++
+              buckets[bucket_count] = sprintf("JSON_BUCKET|{\"provider\":\"%s\",\"name\":%s,\"group\":\"%s\",\"windowMinutes\":%s,\"usedPercent\":%s}", prov, (b_name_set ? "\"" b_name "\"" : "null"), b_group, b_win, b_pct)
+            }
+          } else {
+            bucket_count++
+            buckets[bucket_count] = "BUCKET|" prov "|" b_group "|" b_win "|" b_pct
+          }
         }
       }
       if (in_rl && prov != "" && depth == rl_depth + 1) {
@@ -336,6 +384,9 @@ parse_rate_limits_json() {
       } else if (in_buckets && depth == buckets_depth + 1) {
         if (pending_key == "group" && type == "STR") {
           b_group = val
+        } else if (pending_key == "name" && type == "STR") {
+          b_name = val
+          b_name_set = 1
         } else if (pending_key == "windowMinutes" && type == "LIT" && val != "null") {
           b_win = val
         } else if (pending_key == "usedPercent" && type == "LIT" && val != "null") {
@@ -354,7 +405,7 @@ parse_rate_limits_json() {
       ch = substr(txt, i, 1)
       if (in_str) {
         if (str_esc) {
-          str = str ch
+          str = str (json == "1" ? "\\" : "") ch
           str_esc = 0
         } else if (ch == "\\") {
           str_esc = 1
@@ -588,6 +639,47 @@ collect_direct_curl() {
   printf 'QUOTA|opencodeGo|unavailable|-|-|-|-|-\n'
 }
 
+# Converte a saída por linhas (fragmentos JSON_* do caminho Orca + linhas QUOTA| do fallback)
+# em um documento JSON único. Separa sempre no primeiro pipe para preservar pipes dentro de nomes.
+render_json() {
+  awk '
+  function qnum(v) {
+    return (v ~ /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$/) ? v : "null"
+  }
+  {
+    p = index($0, "|")
+    if (p == 0) { next }
+    kind = substr($0, 1, p - 1)
+    rest = substr($0, p + 1)
+    if (kind == "SOURCE") { source = rest; next }
+    if (kind == "JSON_INSTALLED") { installed[++ni] = rest; next }
+    if (kind == "JSON_QUOTA") { quotas[++nq] = rest; next }
+    if (kind == "JSON_BUCKET") { buckets[++nb] = rest; next }
+    if (kind == "QUOTA") {
+      split(rest, f, "|")
+      if (f[2] == "ok") {
+        win = (f[5] == "session" || f[5] == "weekly") ? "\"" f[5] "\"" : "null"
+        plan = (f[7] == "-" || f[7] == "") ? "null" : "\"" f[7] "\""
+        quotas[++nq] = sprintf("{\"provider\":\"%s\",\"status\":\"ok\",\"sessionUsedPercent\":%s,\"weeklyUsedPercent\":%s,\"worstWindow\":%s,\"worstUsedPercent\":%s,\"planType\":%s}", f[1], qnum(f[3]), qnum(f[4]), win, qnum(f[6]), plan)
+      } else {
+        quotas[++nq] = sprintf("{\"provider\":\"%s\",\"status\":\"unavailable\",\"sessionUsedPercent\":null,\"weeklyUsedPercent\":null,\"worstWindow\":null,\"worstUsedPercent\":null,\"planType\":null}", f[1])
+      }
+      next
+    }
+  }
+  END {
+    doc = "{\"source\":\"" source "\""
+    doc = doc ",\"installed\":["
+    for (i = 1; i <= ni; i++) { doc = doc (i > 1 ? "," : "") installed[i] }
+    doc = doc "],\"quotas\":["
+    for (i = 1; i <= nq; i++) { doc = doc (i > 1 ? "," : "") quotas[i] }
+    doc = doc "],\"buckets\":["
+    for (i = 1; i <= nb; i++) { doc = doc (i > 1 ? "," : "") buckets[i] }
+    doc = doc "]}"
+    print doc
+  }'
+}
+
 main() {
   local agents_json=""
   local accounts_json=""
@@ -644,4 +736,13 @@ collect_direct_curl_with_agents() {
   printf '%s\n' "$out" | sed -n '2,$p'
 }
 
-main
+if [ "$JSON_MODE" -eq 1 ]; then
+  json_out=""
+  if json_out="$(main)"; then
+    printf '%s\n' "$json_out" | render_json
+  else
+    exit 1
+  fi
+else
+  main
+fi
