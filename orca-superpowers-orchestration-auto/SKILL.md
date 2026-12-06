@@ -168,6 +168,8 @@ QUOTA|gemini|unavailable|-|-|-|-|-
 Campos de `QUOTA`: `QUOTA|<provider>|<status>|<session_5h_pct>|<weekly_pct>|<worst_window>|<worst_pct>|<planType>`.
 Campos de `BUCKET`: `BUCKET|<provider>|<group>|<windowMinutes>|<usedPercent>`.
 
+- **`--json`** (aceito em qualquer posição): emite um único documento UTF-8 + LF com exatamente as chaves `source`, `installed`, `quotas` e `buckets` (arrays sempre presentes, mesmo vazios), preservando a ordem de descoberta. Sem a flag, a saída por linhas acima continua byte a byte igual.
+
 ### Fallback documentado via `curl`
 
 Quando `orca` estiver ausente ou `orca account list --json` falhar (emitindo `SOURCE|direct-curl`), o script e o protocolo usam caminhos portáveis com `$HOME`:

@@ -140,6 +140,140 @@ $out"
   assert_not_contains "no_pii_win_users" 'C:\Users' "$combined"
 }
 
+test_fixture_lines_exact() {
+  local tmp expected actual
+  tmp="$(mktemp -d)" || { printf 'FAIL: fixture_lines_exact (mktemp)\n' >&2; FAIL=$((FAIL + 1)); return; }
+  expected="$tmp/expected.txt"
+  actual="$tmp/actual.txt"
+  cat > "$expected" <<'EOF'
+SOURCE|orca
+INSTALLED|claude|default
+INSTALLED|codex|
+INSTALLED|opencode|
+INSTALLED|opencode2|
+INSTALLED|antigravity|
+INSTALLED|copilot|
+QUOTA|claude|ok|5|66|weekly|66|pro
+QUOTA|codex|ok|0|74|weekly|74|plus
+QUOTA|antigravity|ok|12|6|session|12|-
+BUCKET|antigravity|Gemini Models|10080|6
+BUCKET|antigravity|Gemini Models|300|12
+BUCKET|antigravity|Claude and GPT models|10080|0
+BUCKET|antigravity|Claude and GPT models|300|0
+QUOTA|gemini|unavailable|-|-|-|-|-
+QUOTA|kimi|unavailable|-|-|-|-|-
+QUOTA|opencodeGo|unavailable|-|-|-|-|-
+EOF
+  bash "$GET_QUOTAS" --agents-file "$AGENTS_FIXTURE" --accounts-file "$ACCOUNTS_FIXTURE" > "$actual" 2>/dev/null || true
+  if cmp -s "$expected" "$actual"; then
+    printf 'PASS: fixture_lines_exact\n'
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: fixture_lines_exact (saída por linhas mudou)\n' >&2
+    diff "$expected" "$actual" >&2 || true
+    FAIL=$((FAIL + 1))
+  fi
+  rm -rf "$tmp"
+}
+
+test_json_fixture() {
+  local tmp expected actual rc
+  tmp="$(mktemp -d)" || { printf 'FAIL: json_fixture (mktemp)\n' >&2; FAIL=$((FAIL + 1)); return; }
+  expected="$tmp/expected.json"
+  actual="$tmp/actual.json"
+  cat > "$expected" <<'EOF'
+{"source":"orca","installed":[{"id":"claude","default":true},{"id":"codex","default":false},{"id":"opencode","default":false},{"id":"opencode2","default":false},{"id":"antigravity","default":false},{"id":"copilot","default":false}],"quotas":[{"provider":"claude","status":"ok","sessionUsedPercent":5,"weeklyUsedPercent":66,"worstWindow":"weekly","worstUsedPercent":66,"planType":"pro"},{"provider":"codex","status":"ok","sessionUsedPercent":0,"weeklyUsedPercent":74,"worstWindow":"weekly","worstUsedPercent":74,"planType":"plus"},{"provider":"antigravity","status":"ok","sessionUsedPercent":12,"weeklyUsedPercent":6,"worstWindow":"session","worstUsedPercent":12,"planType":null},{"provider":"gemini","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"kimi","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"opencodeGo","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null}],"buckets":[{"provider":"antigravity","name":"Gemini Models · Weekly","group":"Gemini Models","windowMinutes":10080,"usedPercent":6},{"provider":"antigravity","name":"Gemini Models · Five Hour","group":"Gemini Models","windowMinutes":300,"usedPercent":12},{"provider":"antigravity","name":"Claude and GPT models · Weekly","group":"Claude and GPT models","windowMinutes":10080,"usedPercent":0},{"provider":"antigravity","name":"Claude and GPT models · Five Hour","group":"Claude and GPT models","windowMinutes":300,"usedPercent":0}]}
+EOF
+  bash "$GET_QUOTAS" --json --agents-file "$AGENTS_FIXTURE" --accounts-file "$ACCOUNTS_FIXTURE" > "$actual" 2>"$tmp/err"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'FAIL: json_fixture (exit=%s stderr=%s)\n' "$rc" "$(cat "$tmp/err")" >&2
+    FAIL=$((FAIL + 1))
+  elif cmp -s "$expected" "$actual"; then
+    printf 'PASS: json_fixture\n'
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: json_fixture (documento JSON divergente)\n' >&2
+    diff "$expected" "$actual" >&2 || true
+    FAIL=$((FAIL + 1))
+  fi
+  rm -rf "$tmp"
+}
+
+test_json_edge_cases() {
+  local tmp expected actual rc
+  tmp="$(mktemp -d)" || { printf 'FAIL: json_edge_cases (mktemp)\n' >&2; FAIL=$((FAIL + 1)); return; }
+  cat > "$tmp/agents.json" <<'EOF'
+{"result":{"agents":[]}}
+EOF
+  cat > "$tmp/accounts.json" <<'EOF'
+{ "ok": true, "result": { "rateLimits": { "prov": { "status": "ok", "planType": "pro", "session": { "usedPercent": 6.5 }, "weekly": { "usedPercent": 6.5 }, "buckets": [ { "name": "a\"b\\c|d\ne", "group": "g\"h\\i|j\nk", "windowMinutes": 300, "usedPercent": 12 }, { "name": "drop", "group": "g2", "windowMinutes": 300, "usedPercent": false }, { "name": "badwin", "group": "g3", "windowMinutes": "x", "usedPercent": 1 } ] }, "err": { "status": "error", "session": { "usedPercent": 99 }, "buckets": [ { "name": "b", "group": "g", "windowMinutes": 300, "usedPercent": 5 } ] } }, "accounts": [ { "email": "leak-marker@example.com" } ], "usageMetadata": { "token": "leak-token-marker" } } }
+EOF
+  cat > "$tmp/expected.json" <<'EOF'
+{"source":"orca","installed":[],"quotas":[{"provider":"prov","status":"ok","sessionUsedPercent":6.5,"weeklyUsedPercent":6.5,"worstWindow":"session","worstUsedPercent":6.5,"planType":"pro"},{"provider":"err","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null}],"buckets":[{"provider":"prov","name":"a\"b\\c|d\ne","group":"g\"h\\i|j\nk","windowMinutes":300,"usedPercent":12}]}
+EOF
+  bash "$GET_QUOTAS" --agents-file "$tmp/agents.json" --accounts-file "$tmp/accounts.json" --json > "$tmp/actual.json" 2>"$tmp/err"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'FAIL: json_edge_cases (exit=%s stderr=%s)\n' "$rc" "$(cat "$tmp/err")" >&2
+    FAIL=$((FAIL + 1))
+  elif cmp -s "$tmp/expected.json" "$tmp/actual.json"; then
+    printf 'PASS: json_edge_cases\n'
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: json_edge_cases (documento JSON divergente)\n' >&2
+    diff "$tmp/expected.json" "$tmp/actual.json" >&2 || true
+    FAIL=$((FAIL + 1))
+  fi
+  assert_not_contains "json_edge_no_email_marker" "leak-marker" "$(cat "$tmp/actual.json")"
+  assert_not_contains "json_edge_no_token_marker" "leak-token" "$(cat "$tmp/actual.json")"
+  rm -rf "$tmp"
+}
+
+test_json_empty_fallback_and_error() {
+  local tmp rc
+  tmp="$(mktemp -d)" || { printf 'FAIL: json_empty_fallback_and_error (mktemp)\n' >&2; FAIL=$((FAIL + 1)); return; }
+  printf '%s\n' '{"result":{"agents":[]}}' > "$tmp/agents-empty.json"
+  printf '%s\n' '{"result":{"rateLimits":{}}}' > "$tmp/accounts-empty.json"
+
+  printf '%s\n' '{"source":"orca","installed":[],"quotas":[],"buckets":[]}' > "$tmp/expected-empty.json"
+  bash "$GET_QUOTAS" --agents-file "$tmp/agents-empty.json" --accounts-file "$tmp/accounts-empty.json" --json > "$tmp/actual-empty.json" 2>/dev/null
+  if cmp -s "$tmp/expected-empty.json" "$tmp/actual-empty.json"; then
+    printf 'PASS: json_empty_document\n'
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: json_empty_document\n' >&2
+    diff "$tmp/expected-empty.json" "$tmp/actual-empty.json" >&2 || true
+    FAIL=$((FAIL + 1))
+  fi
+
+  cat > "$tmp/expected-fallback.json" <<'EOF'
+{"source":"direct-curl","installed":[],"quotas":[{"provider":"claude","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"codex","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"antigravity","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"gemini","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"kimi","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null},{"provider":"opencodeGo","status":"unavailable","sessionUsedPercent":null,"weeklyUsedPercent":null,"worstWindow":null,"worstUsedPercent":null,"planType":null}],"buckets":[]}
+EOF
+  mkdir -p "$tmp/home" "$tmp/codex"
+  PATH="/usr/bin:/bin" HOME="$tmp/home" CODEX_HOME="$tmp/codex" CLAUDE_OAUTH_TOKEN= \
+    bash "$GET_QUOTAS" --agents-file "$tmp/agents-empty.json" --json > "$tmp/actual-fallback.json" 2>"$tmp/err-fallback"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'FAIL: json_fallback (exit=%s stderr=%s)\n' "$rc" "$(cat "$tmp/err-fallback")" >&2
+    FAIL=$((FAIL + 1))
+  elif cmp -s "$tmp/expected-fallback.json" "$tmp/actual-fallback.json"; then
+    printf 'PASS: json_fallback\n'
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL: json_fallback (documento JSON divergente)\n' >&2
+    diff "$tmp/expected-fallback.json" "$tmp/actual-fallback.json" >&2 || true
+    FAIL=$((FAIL + 1))
+  fi
+
+  bash "$GET_QUOTAS" --agents-file "$tmp/nao-existe.json" --json > "$tmp/actual-missing.out" 2>"$tmp/err-missing"
+  rc=$?
+  assert_eq "json_missing_file_exit" "1" "$rc"
+  assert_eq "json_missing_file_stdout_empty" "" "$(cat "$tmp/actual-missing.out")"
+  assert_contains "json_missing_file_stderr" "not found" "$(cat "$tmp/err-missing")"
+  rm -rf "$tmp"
+}
+
 test_skill_frontmatter() {
   if [ ! -f "$SKILL_MD" ]; then
     printf 'FAIL: test_skill_frontmatter (missing: %s)\n' "$SKILL_MD" >&2
@@ -490,6 +624,10 @@ test_codex_5h_and_weekly
 test_antigravity_windows_and_buckets
 test_unavailable_providers
 test_no_pii_or_secrets
+test_fixture_lines_exact
+test_json_fixture
+test_json_edge_cases
+test_json_empty_fallback_and_error
 test_skill_frontmatter
 test_skill_required_sections_and_contract
 test_skill_no_forbidden_tools_paths_or_pii
